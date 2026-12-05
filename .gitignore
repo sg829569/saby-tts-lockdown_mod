@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+publish/
+*.user
+
+# Local / machine-specific
+.vs/
+.idea/
+*.suo
+
+# Don't commit game files, extracted assets, decompiles or DLLs we don't own.
+mod/**/Scripts/*.dll
+*.wav
+*.pcm
+*.log
+
+# Local notes / config
+appsettings.local.json
