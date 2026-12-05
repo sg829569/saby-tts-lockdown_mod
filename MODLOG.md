@@ -2,6 +2,113 @@
 
 Running engineering log. Newest entries at the top.
 
+## 2026-12-04 (classic setup UI + icon)
+
+### Goal
+Make the setup look like an installer from 2000-2008, and give it a distinct
+icon: a green plus with a big "jr" beside it.
+
+### UI
+- Rewrote `SetupForm` as a four-page wizard: Welcome, game folder/options,
+  copying files, finished. Back/Next/Cancel and a status bar, like InstallShield.
+- New `ClassicControls.cs`:
+  - `ClassicButton` and `ClassicCheckBox` are owner-drawn: grey face, 3D bevels,
+    dotted focus rectangle, MS Sans Serif. Visual styles are bypassed.
+  - `ClassicProgress` is the segmented blue Win95/2000 bar with a marquee mode
+    while copying and a real percentage at the end.
+  - `SunkenPanel` for the readme box, `EtchedLine` separators, and a
+    `BannerPanel` with the navy-to-teal gradient, beveled logo tile and two
+    lines of white text.
+- Palette is pinned to `#D4D0C8` (Windows 11 would otherwise report near-white
+  `SystemColors.Control`), so it looks the same on every Windows version.
+- The welcome page offers **Remove...** plus an optional settings checkbox when
+  an install record exists; uninstall runs on the same progress page.
+- Cancel is hidden while copying, and Next is blocked until the folder validates
+  and UE4SS is present, matching the old wizard behaviour.
+
+### Icon
+- `tools/make-icon.ps1` draws the icon with GDI+: green plus on the left, big
+  gradient-green "jr" immediately to its right, white halo for contrast.
+- Writes 7 frames (16, 24, 32, 48, 64, 128, 256) into
+  `installer/LpTTsInstaller/jr.ico`.
+- `LpTTsInstaller.csproj` sets `ApplicationIcon`, and the form loads the same
+  icon through `Icon.ExtractAssociatedIcon`, so Explorer, the taskbar and the
+  title bar all show it.
+- `tools/build-installer.ps1` regenerates the icon on every build.
+
+### Hand-off
+- The build now also writes `dist/README.txt` with the install/uninstall steps
+  and the SHA-256 of the setup, so the EXE can be handed to another player as
+  a two-file drop.
+- README documents that the recipient needs UE4SS and their own virtual
+  microphone, and that the setup EXE is also the uninstaller.
+
+### Verified
+- GUI wizard driven with UI Automation against a fake game tree (shipping exe +
+  `ue4ss\UE4SS.dll`): folder hint, Back, the "Ready to Install" confirm dialog,
+  install, finish page, and the "Launch LpTTs now" checkbox all work. The
+  installed Desktop EXE starts.
+- Headless: `--detect` finds the real Steam install; `--install`/`--uninstall`
+  against a fake tree copy `LpTTs.exe` + `lp-tts` and remove them again, keeping
+  settings. `install.json`, the Desktop copy and game backups were cleaned up
+  afterwards.
+- `GameLocator` now accepts both UE4SS layouts (`Win64\ue4ss\UE4SS.dll` and
+  `Win64\UE4SS.dll`) instead of assuming one.
+- `dist/LpTTs-Setup.exe` is 126.6 MB, SHA-256
+  `faed11f5d9f1254e6b6f2f0e8d0f508a449e9da9d01669a9e36f87b9b8f12d99`.
+- Version metadata for Explorer: Product "LpTTs for LOCKDOWN Protocol",
+  description "Lockdown Protocol TTS Setup", company "jr".
+
+## 2026-12-04 (installer)
+
+### Goal
+One downloadable setup for other players: app on the Desktop, Lua mod in the
+game's `ue4ss\Mods`, no .NET install and no network needed.
+
+### Build
+- `app/LpTTs` is published self-contained, single-file, win-x64
+  (`PublishSingleFile` + `IncludeNativeLibrariesForSelfExtract` +
+  compression). Result: one 69.3 MB `LpTTs.exe` that speaks and lists voices on
+  a machine without a separate runtime.
+- `installer/LpTTsInstaller` (new WinForms project) embeds the app + mod as
+  `payload.zip`. Final `dist/LpTTs-Setup.exe`: **126.6 MB**, also
+  self-contained and single-file, so it runs before .NET exists on the user's
+  PC.
+- `tools/build-installer.ps1` publishes both stages, zips the payload and names
+  the output `dist/LpTTs-Setup.exe`.
+
+### Installer behaviour
+- Detects the game through the Steam registry + `libraryfolders.vdf`, falling
+  back to common library paths; **Browse** accepts the game root, the
+  `LockdownProtocol` folder, `Win64`, `ue4ss` or `Mods`.
+- Requires `ue4ss\UE4SS.dll` next to the shipping exe and refuses a game where
+  the loader is missing.
+- Copies `LpTTs.exe` to the user's Desktop and `lp-tts` to
+  `...\Win64\ue4ss\Mods\lp-tts\`.
+- Backs up an existing mod to `%LOCALAPPDATA%\lp-tts\backups` and an existing
+  Desktop exe to `%LOCALAPPDATA%\LpTTsSetup\backups` before replacing them.
+- Writes `%LOCALAPPDATA%\LpTTsSetup\install.json` for uninstall. No registry
+  writes and no elevation manifest (runs as the user).
+- Uninstall removes the app + mod and keeps settings/backups unless the
+  checkbox is ticked. It never removes UE4SS or other mods.
+- Headless: `--detect`, `--install`, `--uninstall`, `--game`, `--desktop`,
+  `--launch`, `--settings`, `--quiet`. Useful for testing and for the README.
+
+### Verification
+- `--detect` found the real install:
+  `...\steamapps\common\LOCKDOWN Protocol\...\Win64` and reported UE4SS found.
+- Fake game tree + fake Desktop: install wrote both targets, a second install
+  created `lp-tts-YYYYMMDD-HHMMSS` and `LpTTs-...exe` backups, and uninstall
+  removed only the app and mod.
+- The copied Desktop app runs: `--list-voices` shows Katja as default.
+- GUI opens with title "Lockdown Protocol TTS Setup".
+- Not signed, so SmartScreen needs **More info -> Run anyway**; documented in
+  the README.
+
+### Next
+- Host `dist/LpTTs-Setup.exe` somewhere (GitHub release, Nexus) and add the
+  download link to the README.
+
 ## 2026-12-04 (game auto-hide + footprint)
 
 ### End-to-end confirmation without the game

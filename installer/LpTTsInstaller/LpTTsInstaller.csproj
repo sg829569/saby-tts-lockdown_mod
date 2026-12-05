@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>LpTTsSetup</AssemblyName>
+    <RootNamespace>LpTTsSetup</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <AssemblyTitle>Lockdown Protocol TTS Setup</AssemblyTitle>
+    <Product>LpTTs for LOCKDOWN Protocol</Product>
+    <Description>Installs LpTTs and the lp-tts UE4SS mod. UE4SS is required.</Description>
+    <Company>jr</Company>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>jr.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="payload.zip"
+                      LogicalName="LpTTsInstaller.payload.zip"
+                      Condition="Exists('payload.zip')" />
+  </ItemGroup>
+
+  <!-- The payload is produced by tools/build-installer.ps1. Fail loudly if a
+       plain `dotnet build` would otherwise ship an installer with no files. -->
+  <Target Name="RequirePayload" BeforeTargets="CoreCompile" Condition="!Exists('payload.zip')">
+    <Error Text="payload.zip is missing. Run tools/build-installer.ps1 to build the installer with its payload." />
+  </Target>
+
+</Project>

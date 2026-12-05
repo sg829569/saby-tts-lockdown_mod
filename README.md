@@ -14,6 +14,48 @@ speech engine:
 
 Both front-ends drive one speech queue, so they can be used together.
 
+## Install (for other players)
+
+Ship `dist\LpTTs-Setup.exe` (plus `dist\README.txt` if you built it with
+`tools\build-installer.ps1`). It is a single self-contained file (about 127 MB)
+with the app and the Lua mod embedded; it needs no .NET runtime and no network
+connection, and it installs per user without elevation.
+
+1. Install **UE4SS** into
+   `<game>\LockdownProtocol\Binaries\Win64\` first. The setup checks for it and
+   refuses to install a mod the game cannot load. UE4SS is not bundled.
+2. Run `LpTTs-Setup.exe`, confirm the detected game folder (or **Browse**), and
+   press **Install**. It writes:
+   - `LpTTs.exe` directly to the user's **Desktop**;
+   - `lp-tts\` into `...\Binaries\Win64\ue4ss\Mods\`.
+3. Start `LpTTs.exe`, pick the voice changer's playback device, and press
+   **Test route**.
+
+The recipient needs their own virtual microphone (Voicemod, Clownfish or
+VB-CABLE); the setup only installs the app and the mod. They should keep
+`LpTTs-Setup.exe` somewhere (Downloads is fine) because **Remove...** on the
+welcome page, or `LpTTs-Setup.exe --uninstall`, is the uninstaller. The install
+itself makes no registry entries and does not touch game files.
+
+The installer backs up an existing `lp-tts` mod and an existing Desktop
+`LpTTs.exe` before replacing them, and keeps the install record in
+`%LOCALAPPDATA%\LpTTsSetup\install.json`. **Uninstall** removes the app and the
+mod; settings and backups are kept unless the checkbox is ticked. It never
+writes the registry and never touches other mods.
+
+The setup is unsigned, so Windows SmartScreen may show "Windows protected your
+PC" on first run: **More info -> Run anyway**. Some antivirus products also
+inspect a self-extracting setup on first launch; the payload is only the app and
+the two Lua files.
+
+Command line, for scripts or troubleshooting:
+
+```powershell
+.\LpTTs-Setup.exe --detect      # print the Steam/game/mod paths
+.\LpTTs-Setup.exe --install     # install to the detected game and Desktop
+.\LpTTs-Setup.exe --uninstall   # remove app + mod, keep settings
+```
+
 ## Status
 
 - [x] Standalone TTS GUI (SAPI + OneCore voices -> 48 kHz mono PCM)
@@ -25,6 +67,7 @@ Both front-ends drive one speech queue, so they can be used together.
 - [x] Audio reaches the game through a virtual microphone (Voicemod, Clownfish,
       VB-Cable or similar) - no driver install, no in-process hook
 - [x] Microsoft Katja as the default voice when it is installed
+- [x] One-file installer that puts the app on the Desktop and the mod in UE4SS
 - [ ] Optional in-process injection (not needed while a virtual mic exists)
 
 Speech is rendered into the voice changer's **virtual playback** endpoint
@@ -52,14 +95,25 @@ and any other swap-chain overlay without conflict.
 
 ## Build
 
+Development build (needs the .NET 8 SDK):
+
 ```powershell
-cd app/LpTTs
-dotnet build -c Release
-# single-file-ish output:
-dotnet publish -c Release -r win-x64 --self-contained false -o ../../publish
+dotnet build app\LpTTs\LpTTs.csproj -c Release
 ```
 
-Requires the .NET 8 SDK and Windows 10/11 (SAPI voices come from Windows).
+Distributable setup (self-contained app + Lua mod, ~127 MB):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\build-installer.ps1
+# -> dist\LpTTs-Setup.exe
+```
+
+The script publishes `LpTTs.exe` as a self-contained single file, bundles
+`mod\lp-tts`, embeds the zip in the installer, and publishes the installer as a
+single file as well. It also redraws the green-plus/"jr" icon
+(`tools\make-icon.ps1`) and writes `dist\README.txt` with the install steps and
+the SHA-256 of the setup, so both files can be handed to another player.
+Requires Windows 10/11 x64 and the .NET 8 SDK on the build machine only.
 
 ## Run
 
@@ -138,9 +192,11 @@ demand; speech is not affected.
 
 ```
 app/LpTTs/          standalone WinForms app, speech engine + overlay panel
+installer/          LpTTs-Setup.exe source; bundles the app + mod payload
 mod/lp-tts/         UE4SS mod (Lua file bridge, no ImGui)
 mod/lp-tts-probe/   read-only voice-path probe (diagnostics only)
-tools/              deploy helper
+tools/              deploy helper and installer build script
+dist/               built LpTTs-Setup.exe (not committed)
 MODLOG.md           running engineering log
 ```
 

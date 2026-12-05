@@ -15,5 +15,10 @@ mod/**/Scripts/*.dll
 *.pcm
 *.log
 
+# Installer build artifacts
+installer/payload/
+installer/LpTTsInstaller/payload.zip
+dist/
+
 # Local notes / config
 appsettings.local.json
