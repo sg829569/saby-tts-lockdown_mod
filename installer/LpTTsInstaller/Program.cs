@@ -75,7 +75,7 @@ internal static class Program
                     desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
                 }
 
-                var state = engine.Install(game, desktop, progress);
+                var state = engine.Install(game, desktop, !cli.NoUe4ss, progress);
                 if (!cli.Quiet)
                 {
                     Console.WriteLine("Installed mod: " + state.ModPath);
@@ -135,6 +135,7 @@ internal static class Program
               --game <path>       game root, Win64 folder or ue4ss\Mods folder
               --desktop <path>    where to put LpTTs.exe (default: this user's Desktop)
               --launch            start LpTTs after installing
+              --no-ue4ss          do not install the bundled UE4SS when it is missing
               --settings          with --uninstall, also remove settings and backups
               --quiet             only print errors
             """);
@@ -152,6 +153,7 @@ internal sealed class SetupArgs
     public bool Help { get; private set; }
     public bool Launch { get; private set; }
     public bool RemoveSettings { get; private set; }
+    public bool NoUe4ss { get; private set; }
     public bool Quiet { get; private set; }
     public string? Game { get; private set; }
     public string? Desktop { get; private set; }
@@ -187,6 +189,9 @@ internal sealed class SetupArgs
                     break;
                 case "--settings":
                     cli.RemoveSettings = true;
+                    break;
+                case "--no-ue4ss":
+                    cli.NoUe4ss = true;
                     break;
                 case "--quiet":
                     cli.Quiet = true;

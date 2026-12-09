@@ -20,5 +20,8 @@ installer/payload/
 installer/LpTTsInstaller/payload.zip
 dist/
 
+# Stray publish archives (e.g. a zip of the publish output dropped in mod/)
+*.zip
+
 # Local notes / config
 appsettings.local.json

@@ -12,19 +12,14 @@ public sealed class InstallerEngine
     public const string AppExeName = "LpTTs.exe";
     public const string ModFolderName = GameLocator.ModFolderName;
 
-    public InstallState Install(string selectedGamePath, string desktopDirectory, IProgress<string>? progress = null)
+    public InstallState Install(
+        string selectedGamePath,
+        string desktopDirectory,
+        bool installUe4ss = true,
+        IProgress<string>? progress = null)
     {
         var game = GameLocator.TryCreate(selectedGamePath)
             ?? throw new InstallException(GameLocator.Explain(selectedGamePath));
-
-        if (!game.Ue4ssInstalled)
-        {
-            throw new InstallException(
-                "UE4SS was not found next to the game." + Environment.NewLine + Environment.NewLine +
-                "Install UE4SS into:" + Environment.NewLine +
-                game.Win64Directory + Environment.NewLine + Environment.NewLine +
-                "then run this setup again.");
-        }
 
         if (!Directory.Exists(desktopDirectory))
         {
@@ -39,6 +34,7 @@ public sealed class InstallerEngine
         {
             var sourceApp = Path.Combine(payload, "app", AppExeName);
             var sourceMod = Path.Combine(payload, "mod", ModFolderName);
+            var sourceUe4ss = Path.Combine(payload, "ue4ss");
 
             if (!File.Exists(sourceApp))
             {
@@ -48,6 +44,47 @@ public sealed class InstallerEngine
             if (!Directory.Exists(sourceMod))
             {
                 throw new InstallException("The setup payload is missing the lp-tts mod.");
+            }
+
+            var ue4ssInstalledBySetup = false;
+            if (!game.Ue4ssInstalled)
+            {
+                if (!installUe4ss)
+                {
+                    progress?.Report(
+                        "UE4SS is missing. The mod will be copied, but the game cannot load it " +
+                        "until UE4SS is installed.");
+                }
+                else
+                {
+                    if (!Directory.Exists(sourceUe4ss))
+                    {
+                        throw new InstallException(
+                            "UE4SS was not found next to the game and this setup has no UE4SS bundled." +
+                            Environment.NewLine + Environment.NewLine +
+                            "Install UE4SS into:" + Environment.NewLine +
+                            game.Win64Directory + Environment.NewLine + Environment.NewLine +
+                            "then run this setup again.");
+                    }
+
+                    progress?.Report("Installing UE4SS -> " + game.Win64Directory);
+                    try
+                    {
+                        MergeDirectory(sourceUe4ss, game.Win64Directory);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        throw new InstallException(
+                            "Could not install UE4SS into the game folder." + Environment.NewLine +
+                            "Close LOCKDOWN Protocol and the UE4SS console, then try again.", ex);
+                    }
+
+                    ue4ssInstalledBySetup = true;
+                }
+            }
+            else
+            {
+                progress?.Report("UE4SS already installed; leaving it as it is.");
             }
 
             try
@@ -109,6 +146,8 @@ public sealed class InstallerEngine
                 ModPath = game.ModPath,
                 ExePath = exePath,
                 BackupPath = backup,
+                Ue4ssInstalledBySetup = ue4ssInstalledBySetup,
+                Ue4ssPath = game.Ue4ssDirectory,
             };
             state.Save();
 
@@ -228,6 +267,29 @@ public sealed class InstallerEngine
         foreach (var directory in Directory.EnumerateDirectories(source))
         {
             CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
+        }
+    }
+
+    /// <summary>
+    /// Copies a bundled UE4SS into the game folder without replacing anything
+    /// that is already there. Used only when the game has no UE4SS at all.
+    /// </summary>
+    private static void MergeDirectory(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            var destination = Path.Combine(target, Path.GetFileName(file));
+            if (!File.Exists(destination))
+            {
+                File.Copy(file, destination);
+            }
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(source))
+        {
+            MergeDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
         }
     }
 

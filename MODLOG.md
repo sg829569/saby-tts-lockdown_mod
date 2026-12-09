@@ -2,6 +2,75 @@
 
 Running engineering log. Newest entries at the top.
 
+## 2026-12-09 (setup carries UE4SS)
+
+### Goal
+The setup was reported as "does not work" on another player's PC. The app and
+the Lua mod were already embedded; the one thing it still asked for was a
+separate UE4SS install, and that is the step most likely to be missing. Make the
+download the only thing a player needs.
+
+### Change
+- `tools/build-installer.ps1` now stages a UE4SS install into the payload:
+  the proxy DLL (`dwmapi.dll`, or whichever of
+  `xinput1_3`/`winmm`/`version`/`d3d11` is present), the boost/tbb DLLs from
+  `Binaries\Win64`, and `ue4ss\UE4SS.dll` + `UE4SS-settings.ini` + `LICENSE` +
+  `UE4SS_Signatures`. UE4SS is read from the locally installed game (found
+  through the Steam registry + `libraryfolders.vdf`), `-Ue4ssSource <Win64>` or
+  `UE4SS_SOURCE`; `-SkipUe4ss` produces the old UE4SS-less setup for testing.
+- `InstallerEngine.Install` takes `installUe4ss`. When the selected game has no
+  UE4SS it copies the bundled one with a new `MergeDirectory` that **never
+  overwrites an existing file**, so `UE4SS-settings.ini` and `Mods` of an
+  existing install (DexPatch, jrGUI, plain UE4SS) are untouched. When UE4SS is
+  already present (either layout) nothing is copied.
+- `InstallState` records `Ue4ssInstalledBySetup` and `Ue4ssPath`; uninstall
+  always leaves UE4SS in place, because other mods use it. Re-installing
+  therefore does not stack a second copy.
+- Wizard: the folder page grows a checkbox, "Install the included UE4SS 3.0.1
+  (the mod needs it)", shown only when UE4SS is missing; the hint explains the
+  two outcomes, and the "Ready to Install" dialog and finish page both name
+  what will happen to UE4SS. The welcome/readme text says UE4SS is included.
+- New `--no-ue4ss` switch for headless installs, and `GameLocator` no longer
+  refuses a game without UE4SS (it only validates the game folder).
+- README and `dist/README.txt` updated: no prerequisite, UE4SS is bundled under
+  its MIT license.
+
+### Verified
+- Headless, four fake game trees: clean game → bundled UE4SS.dll, proxy,
+  `LICENSE`, signatures, mod and app installed, state says
+  `Ue4ssInstalledBySetup: true`, uninstall removes app + mod and keeps UE4SS;
+  existing nested UE4SS → untouched, no proxy added, mod installed beside it;
+  plain `Win64\UE4SS.dll` layout → untouched; `--no-ue4ss` → app + mod only.
+- GUI wizard driven with UI Automation against a clean fake tree: the UE4SS
+  checkbox appears ticked, the hint says the included UE4SS will be installed,
+  confirm dialog → install → finish page says "UE4SS 3.0.1 was installed". The
+  Desktop EXE and the mod are written, then removed by `--uninstall` while UE4SS
+  stays.
+- The setup EXE was copied alone into an empty folder and run there: it still
+  installed the 69.3 MB app, the mod **and** UE4SS, then uninstalled cleanly.
+  So the single file is genuinely self-contained.
+- `dist/LpTTs-Setup.exe` is 134.1 MB, SHA-256
+  `341ed68e9236f0e88de3b4308d78dbafa3c72e9de127107b3a7a8d4d215ad167`.
+- Test leftovers removed; the real game's `lp-tts` mod is still in place and
+  matches the source.
+
+### Docs
+- `README.md` rewritten around the two audiences, with a link row at the top:
+  - **For players**: requirements, the wizard in three steps, the audio route
+    (Voicemod playback -> virtual mic), in-game keys, uninstall, and the installer
+    CLI flags.
+  - **Build it yourself**: .NET 8 build, single-file publish, `deploy-mod.ps1`,
+    `build-installer.ps1` (including `-Ue4ssSource` / `-SkipUe4ss`), and the
+    project layout.
+  - **How it works** and **Troubleshooting**: kept the architecture notes and
+    added symptom-based fixes (SmartScreen, wizard behind other windows, folder
+    rejected, mod not loading, F8 dead, game hears nothing, no voice).
+
+### Note
+- Uninstalling LpTTs removes only the app and the mod. A UE4SS that the setup
+  added stays behind, as it does with any UE4SS install; removing it
+  automatically could break other mods in the same folder.
+
 ## 2026-12-04 (classic setup UI + icon)
 
 ### Goal

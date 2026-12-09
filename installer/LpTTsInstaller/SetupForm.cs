@@ -29,6 +29,8 @@ public sealed class SetupForm : Form
     private readonly Label _hint;
     private readonly Label _desktopPath;
     private readonly ClassicCheckBox _launch;
+    private readonly ClassicCheckBox _installUe4ss;
+    private readonly Label _optionsNote;
 
     // Page 2 - progress.
     private readonly ClassicProgress _bar;
@@ -164,7 +166,8 @@ public sealed class SetupForm : Form
         var welcomeIntro = new Label
         {
             Text = "This wizard will install LpTTs 1.0 on your computer.\n\n" +
-                   "It places the TTS program on your Desktop and the lp-tts mod into the game's UE4SS folder.",
+                   "It places the TTS program on your Desktop and the lp-tts mod into the game's " +
+                   "UE4SS folder. If the game does not have UE4SS yet, the wizard installs it too.",
             AutoSize = false,
             Location = new Point(0, 30),
             Size = new Size(588, 46),
@@ -190,11 +193,12 @@ public sealed class SetupForm : Form
         {
             Text =
                 "-  LOCKDOWN Protocol must be installed through Steam.\n" +
-                "-  UE4SS must already be installed in the game's Binaries\\Win64 folder.\n" +
+                "-  UE4SS 3.0.1 is included. The wizard installs it when the game\n" +
+                "   does not already have it, and never replaces an existing UE4SS.\n" +
                 "-  A virtual microphone is required so the game can hear the speech\n" +
                 "   (Voicemod, Clownfish or VB-CABLE).\n\n" +
                 "Setup does not modify any game file and does not write to the registry.\n" +
-                "Only the lp-tts mod folder and LpTTs.exe are copied.",
+                "Only UE4SS (when missing), the lp-tts mod folder and LpTTs.exe are copied.",
             Location = new Point(10, 30),
             Size = new Size(560, 112),
             ForeColor = ClassicColors.Text,
@@ -329,13 +333,21 @@ public sealed class SetupForm : Form
             Location = new Point(0, 218),
         };
 
-        var optionsNote = new Label
+        _installUe4ss = new ClassicCheckBox
         {
-            Text = "UE4SS is required and is not bundled. If it is missing from the selected folder, " +
-                   "Setup will stop and tell you where to install it.",
-            AutoSize = false,
+            Text = "Install the included UE4SS 3.0.1 (the mod needs it)",
+            Checked = true,
             Location = new Point(0, 246),
-            Size = new Size(588, 34),
+            Visible = false,
+        };
+        _installUe4ss.CheckedChanged += (_, _) => ValidatePath();
+
+        _optionsNote = new Label
+        {
+            Text = string.Empty,
+            AutoSize = false,
+            Location = new Point(0, 274),
+            Size = new Size(588, 30),
             ForeColor = ClassicColors.GrayText,
             Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
         };
@@ -351,7 +363,8 @@ public sealed class SetupForm : Form
         options.Controls.Add(_desktopPath);
         options.Controls.Add(optionsLine2);
         options.Controls.Add(_launch);
-        options.Controls.Add(optionsNote);
+        options.Controls.Add(_installUe4ss);
+        options.Controls.Add(_optionsNote);
 
         // ---- Page 2: progress ------------------------------------------------
         var progress = NewPage();
@@ -508,11 +521,7 @@ public sealed class SetupForm : Form
         }
 
         _gamePath.Text = game.GameRoot;
-        SetHint(
-            game.Ue4ssInstalled
-                ? "Found the game. UE4SS is installed."
-                : "Found the game, but UE4SS is missing from " + game.Win64Directory + ".",
-            game.Ue4ssInstalled ? OkColor : ErrorColor);
+        ValidatePath();
     }
 
     private void RefreshInstalledState()
@@ -622,6 +631,8 @@ public sealed class SetupForm : Form
         var path = _gamePath.Text.Trim();
         if (path.Length == 0)
         {
+            ShowUe4ssChoice(false);
+            _optionsNote.Text = string.Empty;
             SetHint("Pick your LOCKDOWN Protocol folder.", ClassicColors.Shadow);
             return;
         }
@@ -629,20 +640,44 @@ public sealed class SetupForm : Form
         var game = GameLocator.TryCreate(path);
         if (game is null)
         {
+            ShowUe4ssChoice(false);
+            _optionsNote.Text = string.Empty;
             SetHint(GameLocator.Explain(path), ErrorColor);
             return;
         }
 
-        if (!game.Ue4ssInstalled)
+        if (game.Ue4ssInstalled)
         {
-            SetHint(
-                "UE4SS is missing from " + game.Win64Directory + ".\n" +
-                "Install UE4SS first, then run this setup again.",
-                ErrorColor);
+            ShowUe4ssChoice(false);
+            _optionsNote.Text = "UE4SS is already installed; the wizard leaves it untouched.";
+            SetHint("Ready. Mod goes to " + game.ModPath, OkColor);
             return;
         }
 
-        SetHint("Ready. Mod goes to " + game.ModPath, OkColor);
+        ShowUe4ssChoice(true);
+        if (_installUe4ss.Checked)
+        {
+            _optionsNote.Text = "UE4SS and its MIT license are inside this setup: no download needed.";
+            SetHint("UE4SS is missing. The wizard will install the included UE4SS 3.0.1.", OkColor);
+        }
+        else
+        {
+            _optionsNote.Text = "The mod would be copied, but the game cannot load it without UE4SS.";
+            SetHint("UE4SS is missing and will not be installed.", Color.FromArgb(150, 90, 0));
+        }
+    }
+
+    private bool _ue4ssChoiceShown;
+
+    private void ShowUe4ssChoice(bool show)
+    {
+        bool firstShow = show && !_ue4ssChoiceShown;
+        _ue4ssChoiceShown = show;
+        _installUe4ss.Visible = show;
+        if (firstShow)
+        {
+            _installUe4ss.Checked = true;
+        }
     }
 
     private async Task InstallAsync()
@@ -655,21 +690,22 @@ public sealed class SetupForm : Form
             return;
         }
 
-        if (!game.Ue4ssInstalled)
-        {
-            SetHint(
-                "UE4SS is missing from " + game.Win64Directory + ".\n" +
-                "Install UE4SS first, then run this setup again.",
-                ErrorColor);
-            return;
-        }
+        bool needsUe4ss = !game.Ue4ssInstalled;
+        bool installUe4ss = needsUe4ss && _installUe4ss.Checked;
 
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var ue4ssLine = needsUe4ss
+            ? (installUe4ss
+                ? "UE4SS:  " + game.Win64Directory + "  (included 3.0.1)"
+                : "UE4SS:  NOT installed")
+            : "UE4SS:  already installed";
+
         var answer = MessageBox.Show(
             this,
             "Setup is ready to install LpTTs." + Environment.NewLine + Environment.NewLine +
             "App:  " + Path.Combine(desktop, InstallerEngine.AppExeName) + Environment.NewLine +
-            "Mod:  " + game.ModPath + Environment.NewLine + Environment.NewLine +
+            "Mod:  " + game.ModPath + Environment.NewLine +
+            ue4ssLine + Environment.NewLine + Environment.NewLine +
             "An existing lp-tts mod and app are backed up first." + Environment.NewLine + Environment.NewLine +
             "Do you want to continue?",
             "Ready to Install",
@@ -698,12 +734,19 @@ public sealed class SetupForm : Form
                 _copyStatus.Text = line;
             });
 
-            var state = await Task.Run(() => _engine.Install(path, desktop, progress));
+            var state = await Task.Run(() => _engine.Install(path, desktop, installUe4ss, progress));
 
             _bar.Stop();
             _bar.Value = 100;
             _copyStatus.Text = "Installation complete.";
             _statusBar.Text = "Completed";
+
+            bool ue4ssNow = GameLocator.TryCreate(path)?.Ue4ssInstalled ?? false;
+            string ue4ssSummary = state.Ue4ssInstalledBySetup
+                ? "UE4SS 3.0.1 was installed into:" + Environment.NewLine + game.Win64Directory
+                : ue4ssNow
+                    ? "UE4SS was already installed and was left untouched."
+                    : "UE4SS is still missing. The mod is in place, but the game cannot load it.";
 
             _finishTitle.Text = "Completing the LpTTs Setup Wizard";
             _launchFinish.Visible = true;
@@ -711,7 +754,8 @@ public sealed class SetupForm : Form
             _finishSummary.Text =
                 "Setup has finished installing LpTTs on your computer." + Environment.NewLine + Environment.NewLine +
                 "App:  " + state.ExePath + Environment.NewLine +
-                "Mod:  " + state.ModPath + Environment.NewLine + Environment.NewLine +
+                "Mod:  " + state.ModPath + Environment.NewLine +
+                Environment.NewLine + ue4ssSummary + Environment.NewLine + Environment.NewLine +
                 "Install a voice changer with a virtual microphone (Voicemod, Clownfish " +
                 "or VB-CABLE) and select its playback device in LpTTs.";
 
@@ -793,7 +837,8 @@ public sealed class SetupForm : Form
             _finishSummary.Text =
                 "LpTTs has been removed from your computer." + Environment.NewLine + Environment.NewLine +
                 "The lp-tts mod was deleted from the game's UE4SS Mods folder and LpTTs.exe " +
-                "was deleted from the Desktop." + Environment.NewLine + Environment.NewLine +
+                "was deleted from the Desktop." + Environment.NewLine +
+                "UE4SS itself was left in place so your other mods keep working." + Environment.NewLine + Environment.NewLine +
                 (_removeSettings.Checked
                     ? @"Settings and backups in %LOCALAPPDATA%\lp-tts were deleted."
                     : @"Settings and backups in %LOCALAPPDATA%\lp-tts were kept.");

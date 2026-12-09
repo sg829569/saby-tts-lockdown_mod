@@ -524,7 +524,7 @@ public sealed class BannerPanel : Panel
 
         TextRenderer.DrawText(
             g,
-            "lp",
+            "jr",
             new Font("MS Sans Serif", 14F, FontStyle.Bold),
             logo,
             ClassicColors.Highlight,

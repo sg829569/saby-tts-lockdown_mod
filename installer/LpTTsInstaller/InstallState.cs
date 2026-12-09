@@ -16,6 +16,8 @@ public sealed class InstallState
     public string ModPath { get; set; } = string.Empty;
     public string ExePath { get; set; } = string.Empty;
     public string? BackupPath { get; set; }
+    public bool Ue4ssInstalledBySetup { get; set; }
+    public string? Ue4ssPath { get; set; }
 
     public static string Folder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LpTTsSetup");

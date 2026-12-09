@@ -87,11 +87,6 @@ public static partial class GameLocator
             bool installed = File.Exists(Path.Combine(ue4ss, "UE4SS.dll")) ||
                              File.Exists(Path.Combine(win64, "UE4SS.dll"));
 
-            if (!installed && !Directory.Exists(mods))
-            {
-                continue;
-            }
-
             var root = FindGameRoot(win64) ?? win64;
             return new GameLocation(root, win64, ue4ss, mods, installed);
         }
@@ -122,8 +117,8 @@ public static partial class GameLocator
 
         if (!location.Ue4ssInstalled)
         {
-            return "UE4SS was not found next to the game. Install UE4SS into " +
-                   location.Win64Directory + " first, then run this setup again.";
+            return "UE4SS was not found next to the game. The setup can install the included " +
+                   "UE4SS into " + location.Win64Directory + ", or you can install it yourself first.";
         }
 
         return "Ready.";
